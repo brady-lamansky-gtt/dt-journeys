@@ -197,26 +197,46 @@ export class JourneysTable extends LitElement {
     this.deleting_id = null;
   }
 
-  openActionsMenu(e, journey_id) {
+  async openActionsMenu(e, journeyId) {
     e.stopPropagation();
-    this.open_menu_id = this.open_menu_id === journey_id ? null : journey_id;
+    const sheet = this.shadowRoot.querySelector('#actions-sheet');
+    if (sheet?.isOpen) return; // dt-modal's showModal() throws if already open
+    this.open_menu_id = journeyId;
+    await this.updateComplete; // content is derived from activeJourney
+    sheet?.dispatchEvent(new Event('open'));
+  }
+
+  onActionsSheetClose() {
+    this.open_menu_id = null;
+  }
+
+  closeActionsSheet() {
+    this.shadowRoot.querySelector('#actions-sheet')?.dispatchEvent(new Event('close'));
+  }
+
+  cloneFilters(filters = {}) {
+    const copy = {};
+    for (const [key, value] of Object.entries(filters)) {
+      copy[key] = Array.isArray(value) ? [...value] : value;
+    }
+    return copy;
   }
 
   openFilterSheet() {
     this.draft_sort = this.sort;
-    this.draft_filter = structuredClone(this.search_filter);
-    this.open_filter = true;
+    this.draft_filter = this.cloneFilters(this.search_filter);
+    this.shadowRoot.querySelector('#filter-sheet')?.dispatchEvent(new Event('open'));
   }
 
   closeFilterSheet() {
-    this.open_filter = false;
+    this.shadowRoot.querySelector('#filter-sheet')?.dispatchEvent(new Event('close'));
   }
 
   applyMobileFilters() {
     this.sort = this.draft_sort;
-    this.search_filter = structuredClone(this.draft_filter);
-    this.open_filter = false;
-    this.getJourneys(this.search, this.sort, this.search_filter);
+    this.search_filter = this.cloneFilters(this.draft_filter);
+    this.closeFilterSheet();
+    this.getJourneys(this.search, this.sort, this.search_filter)
   }
 
   clearDraftFilters() {
@@ -352,12 +372,9 @@ export class JourneysTable extends LitElement {
           <dt-text id="search-journeys" type="search" placeholder="${this.translations.search}" @input="${e => this.search_text(e)}"></dt-text>
           <dt-multi-select class="mobile-hide" .value="${this.search_filter.journey_category || []}" placeholder="Category" id="category-filter" @change="${(e) => this.filter_column('journey_category', e.detail.newValue, e)}" options="${JSON.stringify(this.category_options)}"></dt-multi-select>
           <dt-multi-select class="mobile-hide" .value="${this.search_filter.journey_roles || []}" placeholder="Roles" id="role-filter" @change="${(e) => this.filter_column('journey_roles', e.detail.newValue, e)}" options="${JSON.stringify(this.role_options)}"></dt-multi-select>
-          <button
-            class="mobile-only button filter-button"
-            @click="${() => (this.open_filter ? this.closeFilterSheet() : this.openFilterSheet())}"
-          >
+          <button class="mobile-only button filter-button" @click="${this.openFilterSheet}">
           <dt-icon icon="mdi:filter"></dt-icon>
-            Filters ${activeFilterCount > 0 ? html`<span class="filter-badge">${activeFilterCount}</span>` : ''}
+            ${this.translations.active_filters || 'Filters'} ${activeFilterCount > 0 ? html`<span class="filter-badge">${activeFilterCount}</span>` : ''}
           </button>
         </div>
         ${activeFilters.length > 0
@@ -529,19 +546,23 @@ export class JourneysTable extends LitElement {
               }
           </div>
         </div>
-        ${activeJourney
-        ? html`
-            <div class="sheet-backdrop" @click="${() => (this.open_menu_id = null)}">
-              <div class="bottom-sheet" @click="${(e) => e.stopPropagation()}">
-                <div class="sheet-handle"></div>
-                <div class="sheet-title">${activeJourney.name}</div>
-
-                <div class="sheet-actions">
+           <dt-modal
+          id="actions-sheet"
+          class="actions-sheet"
+          bottom
+          hidebutton
+          title="${activeJourney?.name || ''}"
+          @close="${this.onActionsSheetClose}"
+        >
+          ${activeJourney
+            ? html`
+                <div slot="content" class="sheet-content">
                   <button
                     class="sheet-item"
                     @click="${(e) => {
-                      this.open_menu_id = null;
-                      this.run_edit(e, activeJourney.ID);
+                      const id = activeJourney.ID;
+                      this.closeActionsSheet();
+                      this.run_edit(e, id);
                     }}"
                   >
                     <dt-icon icon="mdi:open-in-new"></dt-icon>
@@ -551,42 +572,44 @@ export class JourneysTable extends LitElement {
                   <button
                     class="sheet-item"
                     @click="${(e) => {
-                      this.open_menu_id = null;
-                      this.duplicateJourney(e, activeJourney.ID);
+                      const id = activeJourney.ID;
+                      this.closeActionsSheet();
+                      this.duplicateJourney(e, id);
                     }}"
                   >
                     <dt-icon icon="mdi:content-duplicate"></dt-icon>
                     <span>${this.translations.duplicate || 'Duplicate'}</span>
                   </button>
-                </div>
 
-                <div class="sheet-danger-zone">
-                  <button
-                    class="sheet-item sheet-delete"
-                    @click="${(e) => {
-                      this.open_menu_id = null;
-                      this.deleteJourney(e, activeJourney.ID);
-                    }}"
-                  >
-                    <dt-icon icon="mdi:delete"></dt-icon>
-                    <span>${this.translations.delete_journey || 'Delete Journey?'}</span>
-                  </button>
+                  <div class="sheet-danger-zone">
+                    <button
+                      class="sheet-item sheet-delete"
+                      @click="${(e) => {
+                        const id = activeJourney.ID;
+                        this.closeActionsSheet();
+                        this.deleteJourney(e, id);
+                      }}"
+                    >
+                      <dt-icon icon="mdi:delete"></dt-icon>
+                      <span>${this.translations.delete_journey || 'Delete Journey?'}</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </div>
-          `
-        : ''}
-        ${this.open_filter
-  ? html`
-      <div class="sheet-backdrop" @click="${this.closeFilterSheet}">
-        <div class="bottom-sheet" @click="${(e) => e.stopPropagation()}">
-          <div class="sheet-handle"></div>
-          <div class="sheet-title">${this.translations.filter_title || 'Filter'}</div>
+              `
+            : ''}
+        </dt-modal>
 
-          <div class="sheet-actions">
+        <dt-modal
+          id="filter-sheet"
+          class="filter-sheet"
+          bottom
+          hidebutton
+          title="${this.translations.filter_title || 'Filter'}"
+        >
+          <div slot="content" class="sheet-content">
             <dt-toggle
               id="sort-direction"
-              label="Sort descending"
+              label="${this.translations.sort_descending || 'SORT DESCENDING'}"
               ?checked="${this.draft_sort.startsWith('-')}"
               @change="${(e) => {
                 const base = this.draft_sort.replace('-', '');
@@ -594,71 +617,74 @@ export class JourneysTable extends LitElement {
               }}"
             ></dt-toggle>
 
-            <div class="filter-sort">
-              <div class="filter-title">${this.translations.sort_by || 'SORT BY'}</div>
-              <ul class="sort-list">
-                ${orderedFields
-                  .filter((key) => ['name', 'last_modified', 'journey_roles'].includes(key))
-                  .map((key) => {
-                    const field = window.journeys_table.fields[key];
-                    const isSelected = this.draft_sort.replace('-', '') === key;
+            <div>
+              <div class="filter-group">
+                <div class="filter-title">${this.translations.sort_by || 'SORT BY'}</div>
+                <ul class="sort-list">
+                  ${orderedFields
+                    .filter((key) => ['name', 'last_modified', 'journey_roles'].includes(key))
+                    .map((key) => {
+                      const field = window.journeys_table.fields[key];
+                      const isSelected = this.draft_sort.replace('-', '') === key;
 
-                    return html`
-                      <li>
-                        <button
-                          type="button"
-                          class="sort-option ${isSelected ? 'selected' : ''}"
-                          aria-pressed="${isSelected}"
-                          @click="${() => {
-                            this.draft_sort = this.draft_sort.startsWith('-') ? '-' + key : key;
-                          }}"
-                        >
-                          <span>${field.label || field.name}</span>
-                          ${isSelected ? html`<dt-icon icon="mdi:check"></dt-icon>` : ''}
-                        </button>
-                      </li>
-                    `;
-                  })}
-              </ul>
+                      return html`
+                        <li>
+                          <button
+                            type="button"
+                            class="sort-option ${isSelected ? 'selected' : ''}"
+                            aria-pressed="${isSelected}"
+                            @click="${() => {
+                              this.draft_sort = this.draft_sort.startsWith('-') ? '-' + key : key;
+                            }}"
+                          >
+                            <span>${field.label || field.name}</span>
+                            ${isSelected ? html`<dt-icon icon="mdi:check"></dt-icon>` : ''}
+                          </button>
+                        </li>
+                      `;
+                    })}
+                </ul>
+              </div>
             </div>
 
-            <div class="filter-title">${this.translations.category || 'Category'}</div>
-            <dt-multi-select-button-group
-              placeholder="Category"
-              id="mobile-category-filter"
-              .value="${this.draft_filter.journey_category || []}"
-              @change="${(e) => {
-                this.draft_filter = { ...this.draft_filter, journey_category: e.detail.newValue };
-              }}"
-              options="${JSON.stringify(this.category_options)}"
-            ></dt-multi-select-button-group>
+            <div class="filter-group">
+              <div class="filter-title">${this.translations.category || 'Category'}</div>
+              <dt-multi-select-button-group
+                placeholder="Category"
+                id="mobile-category-filter"
+                .value="${this.draft_filter.journey_category || []}"
+                @change="${(e) => {
+                  this.draft_filter = { ...this.draft_filter, journey_category: e.detail.newValue };
+                }}"
+                options="${JSON.stringify(this.category_options)}"
+              ></dt-multi-select-button-group>
+            </div>
 
-            <div class="filter-title">${this.translations.roles || 'Roles'}</div>
-            <dt-multi-select-button-group
-              placeholder="Roles"
-              id="mobile-role-filter"
-              .value="${this.draft_filter.journey_roles || []}"
-              @change="${(e) => {
-                this.draft_filter = { ...this.draft_filter, journey_roles: e.detail.newValue };
-              }}"
-              options="${JSON.stringify(this.role_options)}"
-            ></dt-multi-select-button-group>
-          </div>
+            <div class="filter-group">
+              <div class="filter-title">${this.translations.roles || 'Roles'}</div>
+              <dt-multi-select-button-group
+                placeholder="Roles"
+                id="mobile-role-filter"
+                .value="${this.draft_filter.journey_roles || []}"
+                @change="${(e) => {
+                  this.draft_filter = { ...this.draft_filter, journey_roles: e.detail.newValue };
+                }}"
+                options="${JSON.stringify(this.role_options)}"
+              ></dt-multi-select-button-group>
+            </div>
 
           <div class="sheet-danger-zone">
             <button class="sheet-item" @click="${this.applyMobileFilters}">
               <dt-icon icon="mdi:filter"></dt-icon>
-              <span>Search</span>
+              <span>${this.translations.apply_filters || 'Apply filters'}</span>
             </button>
             <button class="sheet-item" @click="${this.clearDraftFilters}">
               <dt-icon icon="mdi:filter-remove"></dt-icon>
-              <span>Clear filters</span>
+              <span>${this.translations.clear_filters || 'Clear filters'}</span>
             </button>
           </div>
-        </div>
-      </div>
-    `
-  : ''}
+          </div>
+        </dt-modal>
         <dt-modal 
           title="${this.translations.delete_journey}"
           id="delete-dialog" 
@@ -832,10 +858,6 @@ export class JourneysTable extends LitElement {
           display: none;
         }
 
-        .sheet-backdrop {
-          display: none;
-        }
-
         @media screen and (max-width: 39.9375em) {
           .grid-table {
             min-width: unset;
@@ -910,54 +932,16 @@ export class JourneysTable extends LitElement {
             padding: 0.3em 0.5em;
           }
 
-          .sheet-backdrop {
-            display: block;
-            position: fixed;
-            inset: 0;
-            background-color: rgba(0, 0, 0, 0.45);
-            z-index: 1000;
-            animation: fadeIn 0.2s ease-out;
+          .sheet-content {
+            min-width: min(80vw, 24rem);
+            padding-block: 0.5rem;
           }
-
-          .bottom-sheet {
-            max-height: 80%;
-            overflow-y: auto;
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-color: #ffffff;
-            border-radius: 16px 16px 0 0;
-            padding-top: 10px;
-            padding-bottom: max(16px, env(safe-area-inset-bottom));
-            box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
-            animation: slideUp 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-          }
-
-          .sheet-handle {
-            width: 36px;
-            height: 4px;
-            background-color: #cbd5e1;
-            border-radius: 2px;
-            margin: 0 auto 12px;
-          }
-
-          .sheet-title {
-            padding: 4px 20px 14px;
-            font-size: 16px;
-            font-weight: 700;
-            color: #1e293b;
-            border-bottom: 1px solid #e2e8f0;
-          }
-
-          .sheet-actions {
-            padding: 8px 0;
-          }
-
+          .sheet-actions { padding: 0.5rem 0; }
           .sheet-danger-zone {
-            padding: 8px 0 0;
-            border-top: 1px solid #e2e8f0;
-            flex-direction: column;
+            padding-top: 0.5rem;
+            border-top: 1px solid #ccc;
+            display: flex;
+            flex-direction: row;
           }
 
           .sheet-filter-actions {
@@ -997,30 +981,12 @@ export class JourneysTable extends LitElement {
             color: #d93025;
           }
 
-          @keyframes slideUp {
-            from {
-              transform: translateY(100%);
-            }
-            to {
-              transform: translateY(0);
-            }
-          }
-
-          @keyframes fadeIn {
-            from {
-              opacity: 0;
-            }
-            to {
-              opacity: 1;
-            }
-          }
-
           .filter-title {
             font-weight: bold;
           }
 
-          .filter-sort {
-            margin: 1em;
+          .filter-group {
+            margin-bottom: 1rem;
           }
 
           .filter-button {
