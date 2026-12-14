@@ -308,6 +308,8 @@ class Dt_Journeys {
                     'active_filters' => __( 'Filters', 'disciple_tools' ),
                     'stage_count'  => __( '%s stage', 'disciple_tools' ),
                     'stages_count' => __( '%s stages', 'disciple_tools' ),
+                    'a_to_z' => __( 'A-Z', 'disciple_tools' ),
+                    'z_to_a' => __( 'Z-A', 'disciple_tools' ),
                     'oldest_first' => __( 'Oldest first', 'disciple_tools' ),
                     'newest_first' => __( 'Newest first', 'disciple_tools' ),
                     'upload_message' => __( 'Select and upload a file.', 'disciple_tools' ),
