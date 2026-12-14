@@ -623,7 +623,7 @@ export class JourneysTable extends LitElement {
                               this.draft_sort = key;
                             }}"
                           >
-                            <span>${field.label || field.name} (${name_or_date === 'name' ? 'A-Z' : this.translations.oldest_first || 'Oldest First'})</span>
+                            <span>${field.label || field.name} (${name_or_date === 'name' ? this.translations.a_to_z || 'A-Z' : this.translations.oldest_first || 'Oldest First'})</span>
                             ${isAscSelected ? html`<dt-icon icon="mdi:check"></dt-icon>` : ''}
                           </button>
                         </li>
@@ -636,7 +636,7 @@ export class JourneysTable extends LitElement {
                               this.draft_sort = '-' + key;
                             }}"
                           >
-                            <span>${field.label || field.name} (${name_or_date === 'name' ? 'Z-A' : this.translations.newest_first || 'Newest First'})</span>
+                            <span>${field.label || field.name} (${name_or_date === 'name' ? this.translations.z_to_a || 'Z-A' : this.translations.newest_first || 'Newest First'})</span>
                             ${isDescSelected ? html`<dt-icon icon="mdi:check"></dt-icon>` : ''}
                           </button>
                         </li>
