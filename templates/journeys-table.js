@@ -167,7 +167,7 @@ export class JourneysTable extends LitElement {
     window.location.href = window.journeys_table.base_url + journey_id;
   }
 
-  async duplicateJourney(e, journey_id) {
+  async duplicateJourney(e, journey_id, journey_name = '') {
     e.stopPropagation();
     try {
       const response = await fetch(
@@ -183,10 +183,19 @@ export class JourneysTable extends LitElement {
 
       if (response.ok) {
         const newJourneyId = await response.json();
-        await this.getJourneys(this.search, this.sort, this.search_filter);
-        this.showToast(this.translations.journey_duplicated || 'Journey duplicated', {
+        const message = journey_name
+          ? (this.translations.journey_duplicated || 'Copy of %s created').replace('%s', () => `"${journey_name}"`)
+          : 'Journey duplicated';
+        this.showToast(message, {
           journeyId: newJourneyId,
         });
+
+        try {
+          await this.getJourneys(this.search, this.sort, this.search_filter);
+        } catch (error) {
+          console.error('Failed to refresh journeys after duplication:', error);
+          this.loading = false;
+        }
       }
     } catch (error) {
       console.error('Duplicate Journey error:', error);
@@ -278,7 +287,7 @@ export class JourneysTable extends LitElement {
   }
 
   async confirmDelete() {
-    if (!this.deleting_id) return;
+    if (!this.deleting_id) return false;
 
     const journey_id = this.deleting_id;
     this.cancelDelete();
@@ -292,14 +301,22 @@ export class JourneysTable extends LitElement {
         },
       });
 
-      if (response.ok) {
-        await this.getJourneys(this.search, this.sort, this.search_filter);
-      } else {
-        const errorData = await response.json();
+      if (!response.ok) {
+        let errorData;
+        try {
+          errorData = await response.json();
+        } catch {
+          errorData = response.statusText;
+        }
         console.error('Delete Journey failed:', errorData);
+        return false;
       }
+
+      await this.getJourneys(this.search, this.sort, this.search_filter);
+      return true;
     } catch (error) {
       console.error('Delete Journey network error:', error);
+      return false;
     }
   }
 
@@ -309,10 +326,12 @@ export class JourneysTable extends LitElement {
   }
 
   async undoDuplication() {
+    if (!this.toast_journey_id) return;
     this.deleting_id = this.toast_journey_id;
-    this.toast_journey_id = null;
-    this.confirmDelete();
-    this.clearToast();
+    const deleted = await this.confirmDelete();
+    if (deleted) {
+      this.clearToast();
+    }
   }
 
   handleBackdropClick(e) {
@@ -584,7 +603,7 @@ export class JourneysTable extends LitElement {
                             </button>
 
                             <button class="icon-btn desktop-only" @click="${(e) => this.run_edit(e, journey.ID)}"><dt-icon icon="mdi:edit"></dt-icon></button>
-                            <button class="icon-btn desktop-only" @click="${(e) => this.duplicateJourney(e, journey.ID)}"><dt-icon icon="mdi:content-duplicate"></dt-icon></button>
+                            <button class="icon-btn desktop-only" @click="${(e) => this.duplicateJourney(e, journey.ID, journey.name)}"><dt-icon icon="mdi:content-duplicate"></dt-icon></button>
                             <button class="icon-btn desktop-only" @click="${(e) => this.deleteJourney(e, journey.ID)}"><dt-icon icon="mdi:delete"></dt-icon></button>
                           </div>
                         </div>
@@ -607,7 +626,7 @@ export class JourneysTable extends LitElement {
                 <button
                   type="button"
                   class="toast-btn"
-                  aria-label="Open"
+                  aria-label="${this.translations.open}"
                   @click="${this.openJourney}"
                 >
                   Open
@@ -615,7 +634,7 @@ export class JourneysTable extends LitElement {
                 <button
                   type="button"
                   class="toast-btn"
-                  aria-label="Undo"
+                  aria-label="${this.translations.undo}"
                   @click="${this.undoDuplication}"
                 >
                   Undo
@@ -651,7 +670,7 @@ export class JourneysTable extends LitElement {
                     @click="${(e) => {
                       const id = activeJourney.ID;
                       this.closeActionsSheet();
-                      this.duplicateJourney(e, id);
+                      this.duplicateJourney(e, id, activeJourney.name);
                     }}"
                   >
                     <dt-icon icon="mdi:content-duplicate"></dt-icon>
